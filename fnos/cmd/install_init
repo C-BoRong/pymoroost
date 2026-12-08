@@ -1,0 +1,62 @@
+#!/bin/bash
+set -eu -o pipefail
+fail() {
+  printf 'pymoroost: %s\n' "$*" >&2
+  if [[ -n ${TRIM_TEMP_LOGFILE:-} ]]; then printf 'pymoroost: %s\n' "$*" >> "$TRIM_TEMP_LOGFILE" || true; fi
+  exit 1
+}
+var=${TRIM_PKGVAR:-}
+gamevol=pymoroost-fnos-games
+datavol=pymoroost-fnos-data
+owner=com.pymoroost.fnos
+fail_docker() { fail "$1：$2"; }
+result=$(docker info 2>&1 >/dev/null) || fail_docker '应用无法连接 Docker 服务' "$result"
+inspect_volume() { docker volume inspect --format "$2" "$1"; }
+check_owner() { [[ $(inspect_volume "$1" '{{index .Labels "com.pymoroost.fnos"}}') == "$2" ]] || fail "卷 $1 不属于此应用，未修改。"; }
+# Never create files under TRIM_PKGVAR in a pre-install hook.
+lib=${wizard_games:-}
+if [[ -z $lib && -n $var && -L $var/games ]]; then lib=$(readlink "$var/games"); fi
+if [[ -z $lib && -n $var && -r $var/games.env ]]; then
+  IFS= read -r line < "$var/games.env"; prefix="wizard_games='"
+  if [[ $line == "$prefix"*"'" ]]; then lib=${line#"$prefix"}; lib=${lib%\'}; fi
+fi
+existing=''
+if docker volume inspect "$gamevol" >/dev/null 2>&1; then
+  check_owner "$gamevol" games
+  existing=$(inspect_volume "$gamevol" '{{index .Options "device"}}')
+  [[ -n $lib ]] || lib=$existing
+fi
+[[ -n $lib ]] || fail '安装向导未提供游戏库路径。'
+lib=$(readlink -f -- "$lib") || fail '无法解析游戏库路径。'
+[[ $lib == /vol[0-9]*/* && -d $lib && -x $lib ]] || fail "游戏库不存在或不可访问：$lib"
+if [[ -n $existing ]]; then
+  [[ $existing == "$lib" ]] || fail "已有游戏库卷指向 $existing，本次选择 $lib；未更换或删除卷。"
+else
+  result=$(docker volume create --driver local --label "$owner=games" --opt type=none --opt o=bind,ro --opt "device=$lib" "$gamevol" 2>&1) || fail_docker '创建只读游戏库卷失败' "$result"
+fi
+if docker volume inspect "$datavol" >/dev/null 2>&1; then
+  check_owner "$datavol" data
+else
+  opts=()
+  if [[ -n $var && -d $var/data ]]; then
+    legacy=$(readlink -f -- "$var/data") || fail '无法解析旧版数据目录。'
+    opts=(--opt type=none --opt o=bind --opt "device=$legacy")
+  elif [[ $(basename "$0") == upgrade_init ]]; then
+    fail "升级时未找到已有数据卷或旧版数据目录 $var/data，为避免使用空存档已停止。"
+  fi
+  result=$(docker volume create --driver local --label "$owner=data" "${opts[@]}" "$datavol" 2>&1) || fail_docker '创建持久数据卷失败' "$result"
+fi
+tag=pymoroost:0.1.0-stable
+if docker image inspect "$tag" >/dev/null 2>&1; then exit 0; fi
+load_app_tar() { tar -xOzf "$1" image.tar.gz | docker load; }
+loaded=no
+for path in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${TRIM_APPDEST:-}"; do
+  [[ -n $path ]] || continue
+  for img in "$path/app/image.tar.gz" "$path/image.tar.gz"; do
+    if [[ -f $img ]]; then docker load -i "$img" || fail '读取离线镜像失败。'; loaded=yes; break 2; fi
+  done
+  if [[ -f "$path/app.tgz" ]]; then load_app_tar "$path/app.tgz" || fail '从安装临时目录导入镜像失败。'; loaded=yes; break; fi
+  if [[ -f $path ]]; then tar -xOf "$path" app.tgz | tar -xOzf - image.tar.gz | docker load || fail '从安装包提取镜像失败。'; loaded=yes; break; fi
+done
+[[ $loaded == yes ]] || fail "未在安装阶段找到离线镜像。PKGINST_TEMP_DIR=${TRIM_PKGINST_TEMP_DIR:-未设置}；TEMP_TPKFILE=${TRIM_TEMP_TPKFILE:-未设置}"
+docker image inspect "$tag" >/dev/null 2>&1 || fail "离线镜像缺少标签 $tag。"

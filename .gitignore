@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+/games/
+/data/
+/backups/
+/dist/
+/build/
+/.local/
+/app/web/runtime/
+__pycache__/
+*.py[cod]
+*.fpk
+*.log
+.DS_Store
+Thumbs.db

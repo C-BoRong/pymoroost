@@ -1,0 +1,24 @@
+services:
+  pymoroost:
+    image: pymoroost:0.1.0-stable
+    container_name: pymoroost
+    pull_policy: never
+    ports:
+      - "${TRIM_SERVICE_PORT:-8765}:8765"
+    volumes:
+      - games:/games:ro
+      - data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2)"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+
+volumes:
+  games:
+    external: true
+    name: pymoroost-fnos-games
+  data:
+    external: true
+    name: pymoroost-fnos-data

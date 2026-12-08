@@ -1,0 +1,7 @@
+* text=auto
+fnos/cmd/* text eol=lf
+*.py text eol=lf
+*.yaml text eol=lf
+*.gz binary
+*.png binary
+*.PNG binary

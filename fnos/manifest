@@ -1,0 +1,14 @@
+appname=pymoroost
+version=0.1.0
+display_name=pymoroost
+desc=家庭 NAS 上的 PyMO 网页游戏库
+platform=x86
+source=thirdparty
+maintainer=pymoroost
+distributor=pymoroost
+desktop_uidir=ui
+desktop_applaunchname=pymoroost.main
+os_min_version=1.2.1200
+service_port=${wizard_port}
+checkport=true
+ctl_stop=true

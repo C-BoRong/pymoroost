@@ -1,0 +1,23 @@
+name: Build pymoroost FPK
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: API tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Install official packaging tool
+        run: |
+          curl -fsSL --retry 3 https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64 -o "$RUNNER_TEMP/fnpack"
+          chmod +x "$RUNNER_TEMP/fnpack"
+      - name: Verify Compose, then package its image
+        run: python3 tools/release.py --fnpack "$RUNNER_TEMP/fnpack"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pymoroost-fnos-amd64
+          path: dist/stable/
+          if-no-files-found: error

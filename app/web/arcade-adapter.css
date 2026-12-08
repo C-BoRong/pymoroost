@@ -1,0 +1,24 @@
+.bigicon img,.appicon img{width:100%;height:100%;object-fit:contain;border-radius:inherit}.realPoster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.s-pane select,.s-pane input[type=file]{max-width:58%;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:6px;border-radius:6px}.s-pane input[type=range]{max-width:50%}#saveprefs{margin:16px 0}#heroMeta,#dDesc{white-space:pre-line}.tile:focus-visible{outline:2px solid var(--acc);outline-offset:3px}#sections:focus-visible{outline:1px solid var(--acc)}[hidden]{display:none!important}
+
+#artMsg{font-size:12px;color:var(--ink-2);margin:6px 0}.s-pane #chooseFonts{min-height:36px;padding:0 14px}.swatches{align-items:center}.swatches .mini-btn{white-space:nowrap}
+
+@media(orientation:landscape){.settings .s-body{display:grid;grid-template-columns:clamp(120px,19vw,212px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-content:stretch;align-items:start;overflow:hidden}.settings .s-nav{display:flex;flex-direction:column;align-self:stretch;overflow:auto;min-height:0}.settings .s-pane{height:100%;min-height:0;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none}.settings .s-group.on{animation:none}.settings .s-nav button{flex:none;text-align:left}.settings .s-foot{flex:none}}
+
+.sections .sec{padding-inline:16px}.sections .tile .label{height:auto;white-space:normal;text-overflow:clip;overflow:visible;overflow-wrap:anywhere;line-height:1.35}.sections .recentRow,.sections .libGrid{padding-inline:4px;padding-block:10px}.sections .tile.focus{transform:scale(1.025)}.sections .tile:first-child{transform-origin:left center}.bg .poster{transition:opacity .68s ease-in-out}.bg .dots,.bg .ring,.bg .bigicon{transition:opacity .68s ease-in-out,transform .68s ease}.detail .scrim{backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0);transition:backdrop-filter .48s ease,-webkit-backdrop-filter .48s ease,opacity .48s ease}.detail.open .scrim{backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}@media(prefers-reduced-motion:reduce){.detail .scrim,.bg .poster,.bg .ring,.bg .dots,.bg .bigicon{transition:none}}
+
+.confirmBox{margin:auto;padding:22px;width:min(380px,90vw);max-height:80dvh;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 85%,transparent);color:var(--ink);backdrop-filter:blur(20px)}.confirmBox h2{font-size:17px;margin-bottom:20px}.confirmBox button{padding:10px 14px;border:1px solid var(--line);border-radius:9px;margin-right:6px;color:var(--ink);background:var(--bg)}.confirmBox::backdrop{background:#0006}.slot strong,.slot time,.slot span{display:block}.slot time{font-size:12px;opacity:.68}.slot span{white-space:pre-wrap;overflow-wrap:anywhere}.s-nav,#panel,#engineDialog{backdrop-filter:blur(18px)}dialog[open]{animation:panelIn .18s ease both}@keyframes panelIn{from{opacity:0}to{opacity:1}}html[data-performance=true] *,html[data-performance=true] *::before,html[data-performance=true] *::after{animation:none!important;transition:none!important;backdrop-filter:none!important;filter:none!important}html[data-performance=true] .grain{display:none}@media(prefers-reduced-motion:reduce){dialog[open]{animation:none}}
+
+#bigIcon>img{filter:blur(2.5px);transform:scale(1.025)}#pass{font:inherit;color:var(--ink);background:color-mix(in srgb,var(--bg) 80%,transparent);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0;width:min(55%,250px)}#pass:focus-visible{outline:2px solid var(--acc)}.s-pane,.s-nav,.settings,.dcard{scrollbar-width:none}.s-pane::-webkit-scrollbar,.s-nav::-webkit-scrollbar,.settings::-webkit-scrollbar,.dcard::-webkit-scrollbar{display:none}
+
+/* Mask inactive shelves, not the halo painted outside the active shelf. */
+@media(min-width:900px){.sections{overflow:visible}#sectionsInner>.sec:not(.shelf-active){visibility:hidden;pointer-events:none}}
+
+/* Fade the artwork, not its caption or focus ring. Leave room for the halo. */
+.sections .tile .frame>.art,.sections .tile .frame>.realPoster{opacity:.84;transition:opacity .24s ease-out}
+.sections .tile:is(.focus,:focus-visible) .frame>.art,.sections .tile:is(.focus,:focus-visible) .frame>.realPoster{opacity:1}
+@media(min-width:900px){
+  #sectionsInner>.sec{opacity:0;transition:opacity .18s ease-out,visibility 0s linear .18s}
+  #sectionsInner>.sec.shelf-active{opacity:1;visibility:visible;transition:opacity .28s ease-in,visibility 0s}
+}
+@starting-style{.sections .tile .frame>.art,.sections .tile .frame>.realPoster{opacity:0}}
+@media(prefers-reduced-motion:reduce){#sectionsInner>.sec,.sections .tile .frame>*,#sectionsInner{transition:none!important}}

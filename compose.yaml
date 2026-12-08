@@ -1,0 +1,26 @@
+services:
+  pymoroost:
+    build:
+      context: .
+      args:
+        APK_MIRROR: ${APK_MIRROR:-https://dl-cdn.alpinelinux.org/alpine/v3.22}
+    image: pymoroost:0.1.0-stable
+    ports:
+      - "${BIND_IP:-0.0.0.0}:${PORT:-8765}:8765"
+    volumes:
+      - type: bind
+        source: ${GAMES_DIR:?Set GAMES_DIR to the parent directory of your games}
+        target: /games
+        read_only: true
+        bind:
+          create_host_path: false
+      - pymoroost-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2)"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+volumes:
+  pymoroost-data:
+
