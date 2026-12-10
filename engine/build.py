@@ -3,6 +3,7 @@ import argparse
 import concurrent.futures
 import os
 from pathlib import Path
+from dialogue_layout import patch_dialogue
 import shutil
 import subprocess
 import tempfile
@@ -144,6 +145,7 @@ error_t cpymo_backlog_ui_enter(cpymo_engine *e)
                 '    SDL_SetTextureColorMod((SDL_Texture *)img, col.r')
         replace(text_backend, '        t->img,\n        0,\n        0,\n        t->width,\n        t->height,',
                 '        img,\n        0,\n        0,\n        tex_w,\n        tex_h,', count=2)
+        patch_dialogue(slot.parent, sdl, replace)
         ports = ['-sUSE_SDL=2', '-sUSE_SDL_MIXER=2', '-sSDL2_MIXER_FORMATS=mp3,ogg']
         flags = ['-O2', '-DNDEBUG', '-DDISABLE_MOVIE', '-DDISABLE_FFMPEG_AUDIO', '-DENABLE_SDL2_MIXER_AUDIO_BACKEND', '-DSDL2_MIXER_AUDIO_BACKEND_CHUNK_SIZE=2048', '-Wno-error=implicit-function-declaration', *ports]
         sources = [*sorted((root / 'cpymo').glob('*.c')), *sorted(sdl.glob('*.c'))]
