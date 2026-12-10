@@ -3,6 +3,7 @@ import argparse
 import concurrent.futures
 import os
 from pathlib import Path
+from dialogue_layout import patch_dialogue
 import shutil
 import subprocess
 import tempfile
@@ -112,6 +113,39 @@ error_t cpymo_backlog_ui_enter(cpymo_engine *e)
         error_t read_err=cpymo_utils_loadfile(path,&encoded,&encoded_size);
         *pixels=(read_err==CPYMO_ERR_SUCC && encoded_size<=2147483647)?stbi_load_from_memory((const unsigned char*)encoded,(int)encoded_size,w,h,NULL,c):NULL;
         if(!*pixels)printf("[Error] Image %s (%zu bytes): %s\\n",path,encoded_size,stbi_failure_reason());free(encoded);''')
+        # SDL already matches the canvas backing store to its CSS size and DPR.
+        # Keep its layout/input path; only rerasterize the font at drawable scale.
+        text_backend = sdl / 'cpymo_backend_text.c'
+        shutil.copyfile(HERE / 'text_hidpi.h', sdl / 'roost_text_hidpi.h')
+        replace(text_backend, '    cpymo_backend_image img;', """    cpymo_backend_image img, hd_img;
+    char *utf8;
+    int hd_density;""")
+        replace(text_backend, 'float scale, float baseline);',
+                'float scale, float baseline);\n#include "roost_text_hidpi.h"')
+        replace(text_backend, '    *out = t;', """    t->hd_density = 0;
+    t->hd_img = NULL;
+    t->utf8 = malloc((size_t)text.len + 1);
+    if (t->utf8) {
+        memcpy(t->utf8, text.begin, text.len);
+        t->utf8[text.len] = 0;
+    }
+    *out = t;""")
+        replace(text_backend, '    cpymo_backend_image_free(tt->img);', """    if (tt->hd_img) cpymo_backend_image_free(tt->hd_img);
+    free(tt->utf8);
+    cpymo_backend_image_free(tt->img);""")
+        replace(text_backend, '    SDL_SetTextureColorMod((SDL_Texture *)t->img, 255', """    float sx, sy;
+    SDL_RenderGetScale(renderer, &sx, &sy);
+    int density = (int)ceilf(fmaxf(sx, sy) - .001f);
+    if (density > 1) roost_prepare_text(t, density);
+    cpymo_backend_image img = density > 1 && t->hd_img ? t->hd_img : t->img;
+    int tex_w = t->width, tex_h = t->height;
+    if (img == t->hd_img) { tex_w *= density; tex_h *= density; }
+    SDL_SetTextureColorMod((SDL_Texture *)img, 255""")
+        replace(text_backend, '    SDL_SetTextureColorMod((SDL_Texture *)t->img, col.r',
+                '    SDL_SetTextureColorMod((SDL_Texture *)img, col.r')
+        replace(text_backend, '        t->img,\n        0,\n        0,\n        t->width,\n        t->height,',
+                '        img,\n        0,\n        0,\n        tex_w,\n        tex_h,', count=2)
+        patch_dialogue(slot.parent, sdl, replace)
         ports = ['-sUSE_SDL=2', '-sUSE_SDL_MIXER=2', '-sSDL2_MIXER_FORMATS=mp3,ogg']
         flags = ['-O2', '-DNDEBUG', '-DDISABLE_MOVIE', '-DDISABLE_FFMPEG_AUDIO', '-DENABLE_SDL2_MIXER_AUDIO_BACKEND', '-DSDL2_MIXER_AUDIO_BACKEND_CHUNK_SIZE=2048', '-Wno-error=implicit-function-declaration', *ports]
         sources = [*sorted((root / 'cpymo').glob('*.c')), *sorted(sdl.glob('*.c'))]
