@@ -12,9 +12,39 @@ function openDetail(id){const g=GAMES.find(g=>g.id===id);if(!g)return;curId=id;$
 function closeDetail(){detail.classList.remove('open');inner.querySelector('.tile.focus')?.focus();curId=null;}
 $('#startDetail').onclick=()=>play(GAMES.find(g=>g.id===curId));detail.onclick=e=>{if(e.target.closest('[data-close]'))closeDetail();};
 const media=matchMedia('(prefers-color-scheme:light)');let theme='dark';function applyTheme(t){theme=t;document.documentElement.dataset.theme=t==='system'?(media.matches?'light':'dark'):t;}media.onchange=()=>applyTheme(theme);
-function section(id){settingsEl.querySelectorAll('[data-sec]').forEach(el=>el.classList.toggle('on',el.dataset.sec===id));}$('#sNav').onclick=e=>{const b=e.target.closest('button');if(b)section(b.dataset.sec);};
+function section(id){
+  settingsEl.querySelectorAll('[data-sec]').forEach(el=>{
+    const active=el.dataset.sec===id;
+    el.classList.toggle('on',active);
+    if(el.matches('button')){
+      if(active)el.setAttribute('aria-current','true');
+      else el.removeAttribute('aria-current');
+    }
+  });
+  $('#prefs').hidden=id==='about';
+  if(id==='about')loadAboutVersion();
+  if(id==='access')refreshAccess().catch(e=>$('#accessState').textContent=e.message);
+}
+$('#sNav').onclick=e=>{const b=e.target.closest('button');if(b)section(b.dataset.sec);};
+let aboutVersionRequested=false;
+async function loadAboutVersion(){
+  if(aboutVersionRequested)return;
+  aboutVersionRequested=true;
+  const version=$('#aboutVersion');
+  version.textContent='正在读取…';
+  try{
+    const r=await fetch('/api/about');
+    if(!r.ok)throw Error('无法读取版本');
+    const about=await r.json();
+    if(!about.version)throw Error('缺少版本');
+    version.textContent=about.version;
+  }catch{
+    version.textContent='无法读取版本';
+    aboutVersionRequested=false;
+  }
+}
 async function loadPrefs(){const r=await fetch('/api/settings');if(!r.ok)throw Error('无法读取设置');const p=await r.json();applyTheme(p.theme);$('#barPosition').value=p.barPosition||'top';$('#theme').value=p.theme;$('#pages').value=p.pages;$('#count').value=p.pages;const font=$('#font');while(font.options.length>2)font.remove(2);for(const f of p.fonts||[])font.add(new Option(f.name,f.id));font.value=p.font;$('#idle').checked=!!p.idle;$('#performance').checked=!!p.performance;document.documentElement.dataset.performance=String(!!p.performance);$('#saveprefs').disabled=false;}
-$('#btnSettings').onclick=()=>{settingsEl.classList.add('open');$('#sNav button').focus();};settingsEl.querySelector('[data-sclose]').onclick=()=>{settingsEl.classList.remove('open');$('#btnSettings').focus();};$('#pages').oninput=()=>$('#count').value=$('#pages').value;$('#theme').onchange=()=>applyTheme($('#theme').value);$('#chooseFonts').onclick=()=>$('#fontfile').click();
+$('#btnSettings').onclick=()=>{settingsEl.classList.add('open');const active=$('#sNav button.on');active.focus();if(active.dataset.sec==='access')refreshAccess().catch(e=>$('#accessState').textContent=e.message);};settingsEl.querySelector('[data-sclose]').onclick=()=>{settingsEl.classList.remove('open');$('#btnSettings').focus();};$('#pages').oninput=()=>$('#count').value=$('#pages').value;$('#theme').onchange=()=>applyTheme($('#theme').value);$('#chooseFonts').onclick=()=>$('#fontfile').click();
 $('#fontfile').onchange=async()=>{const files=[...$('#fontfile').files];if(!files.length)return;$('#chooseFonts').disabled=$('#saveprefs').disabled=true;const msg=$('#settingmsg');let ok=0;try{for(const f of files){msg.textContent='正在上传 '+f.name;if(f.size>32*1048576)throw Error(f.name+' 超过 32 MiB');const r=await fetch('/api/settings/font',{method:'PUT',headers:{'X-Pymoroost':'settings','X-Font-Name':encodeURIComponent(f.name)},body:f});if(!r.ok)throw Error(f.name+' 上传失败');const item=await r.json();const select=$('#font');if(![...select.options].some(o=>o.value===item.id))select.add(new Option(item.name,item.id));if(ok++===0)select.value=item.id;}msg.textContent=ok+' 个字体已保存到 NAS。选择字体后点击保存设置。';}catch(e){msg.textContent='已上传 '+ok+' 个；'+e.message;}finally{$('#fontfile').value='';$('#chooseFonts').disabled=$('#saveprefs').disabled=false;}};
 $('#prefs').onsubmit=async e=>{e.preventDefault();const btn=$('#saveprefs');btn.disabled=true;try{const r=await fetch('/api/settings',{method:'PUT',headers:{'X-Pymoroost':'settings'},body:JSON.stringify({barPosition:$('#barPosition').value,theme:$('#theme').value,font:$('#font').value,pages:Number($('#pages').value),idle:$('#idle').checked,performance:$('#performance').checked})});if(!r.ok)throw Error('请检查字体和设置');$('#settingmsg').textContent='设置已保存到 NAS，下次启动游戏时生效。';}catch(err){$('#settingmsg').textContent=err.message;}finally{btn.disabled=false;}};
 $('#tuneBtn').onclick=()=>$('#tuneBtn').setAttribute('aria-expanded',String($('#tunePanel').classList.toggle('open')));
@@ -27,9 +57,17 @@ let prev=0;function pad(){let p;try{p=Array.from(navigator.getGamepads?.()||[]).
 const tick=()=>$('#clock').textContent=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});tick();setInterval(tick,20000);let timer;onresize=()=>{clearTimeout(timer);timer=setTimeout(layoutCards,100);};
 (async()=>{loadPrefs().catch(e=>$('#settingmsg').textContent=e.message);if(location.search==='?settings')$('#btnSettings').click();try{const r=await fetch('/api/games');if(!r.ok)throw Error('无法读取游戏库');GAMES=(await r.json()).map(g=>({...g,title:g.name}));libGames=GAMES;let ids=[];try{ids=JSON.parse(localStorage.getItem('roost.recent')||'[]');}catch{}recentGames=Array.isArray(ids)?ids.map(id=>GAMES.find(g=>g.id===id)).filter(Boolean).slice(0,6):[];render();if(GAMES.length)setFocus(recentGames.length?0:1,0,0);else throw Error('游戏库为空');}catch(err){$('#heroTitle').textContent=err.message;}})();
 
-let protectedAccess=false;
-function syncAccess(){const on=$('#remote').checked;$('#pwMode').disabled=!on;$('#pwRow').hidden=!on||$('#pwMode').value==='open';$('#pass').placeholder=protectedAccess?'留空保留现有密码':'输入访问密码';}
-async function refreshAccess(){const r=await fetch('/api/access');if(!r.ok)throw Error('无法读取访问策略');const v=await r.json();protectedAccess=v.protected;$('#remote').checked=v.enabled;$('#pwMode').value=v.enabled&&!v.protected?'open':'password';$('#accessState').textContent=v.enabled?(v.protected?'当前：密码访问':'当前：免密访问'):'当前：仅局域网';syncAccess();}refreshAccess().catch(e=>$('#accessState').textContent=e.message);
+let protectedAccess=false,recoveryMode=false;
+function syncAccess(){const on=$('#remote').checked;$('#remote').disabled=recoveryMode;$('#setAccess').disabled=recoveryMode;$('#pwMode').disabled=!on;$('#pwRow').hidden=!on||$('#pwMode').value==='open';$('#pass').placeholder=protectedAccess?'留空保留现有密码':'输入访问密码';}
+async function refreshAccess(){
+  const r=await fetch('/api/access');if(!r.ok)throw Error('无法读取访问策略');
+  const v=await r.json();
+  $('#remote').checked=v.enabled;$('#pwMode').value=v.enabled&&!v.protected?'open':'password';
+  protectedAccess=v.protected;recoveryMode=v.recovery;
+  if(recoveryMode)$('#pass').value='';
+  $('#accessState').textContent=recoveryMode?'密码恢复中：请手动删除游戏库根目录中的 unlock 文件，然后刷新页面。':v.enabled?(v.protected?'当前：密码访问':'当前：免密访问'):'当前：仅局域网';
+  syncAccess();
+}
 $('#remote').onchange=$('#pwMode').onchange=syncAccess;
-$('#setAccess').onclick=async()=>{const enabled=$('#remote').checked,open=enabled&&$('#pwMode').value==='open',pw=open?'':$('#pass').value;if(enabled&&!open&&!pw&&!protectedAccess){$('#settingmsg').textContent='请输入密码，或明确选择免密访问。';return;}if(open&&!await ask('允许免密访问？任何能连接的人都可以查看游戏和修改数据。','启用免密访问'))return;try{const r=await fetch('/api/access',{method:'PUT',headers:{'X-Pymoroost':'settings'},body:JSON.stringify({enabled,password:pw,keepPassword:!open&&protectedAccess&&!pw,confirmNoPassword:open})});if(!r.ok)throw Error('保存失败，请通过局域网地址修改访问策略');$('#pass').value='';if(enabled&&!open&&pw){location.reload();return;}await refreshAccess();$('#settingmsg').textContent='访问策略已保存。';}catch(e){$('#settingmsg').textContent=e.message;}};
+$('#setAccess').onclick=async()=>{const enabled=$('#remote').checked,open=enabled&&$('#pwMode').value==='open',pw=open?'':$('#pass').value;if(enabled&&!open&&!pw&&!protectedAccess){$('#settingmsg').textContent='请输入密码，或明确选择免密访问。';return;}if(open&&!await ask('允许免密访问？任何能连接的人都可以查看游戏和修改数据。','启用免密访问'))return;try{const r=await fetch('/api/access',{method:'PUT',headers:{'X-Pymoroost':'settings'},body:JSON.stringify({enabled,password:pw,keepPassword:!open&&protectedAccess&&!pw,confirmNoPassword:open})});if(r.status===409){await refreshAccess();throw Error('请先手动删除游戏库根目录中的 unlock 文件。');}if(!r.ok)throw Error('保存失败，请通过局域网地址修改访问策略');$('#pass').value='';if(enabled&&!open&&pw){location.reload();return;}await refreshAccess();$('#settingmsg').textContent='访问策略已保存。';}catch(e){$('#settingmsg').textContent=e.message;}};
 $('#performance').onchange=()=>document.documentElement.dataset.performance=String($('#performance').checked);

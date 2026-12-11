@@ -1,6 +1,6 @@
 services:
   pymoroost:
-    image: pymoroost:0.1.0-stable
+    image: pymoroost:0.1.1-stable
     container_name: pymoroost
     pull_policy: never
     ports:

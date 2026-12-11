@@ -41,13 +41,13 @@ docker compose up -d --build --wait
 ### 已经有镜像：用 `docker run` 部署
 
 ```sh
-docker build -t pymoroost:0.1.0-stable .
+docker build -t pymoroost:0.1.1-stable .
 docker volume create pymoroost-data
 docker run -d --name pymoroost --restart unless-stopped \
   -p 8765:8765 \
   --mount type=bind,src=/srv/pymo-games,dst=/games,readonly \
   --mount type=volume,src=pymoroost-data,dst=/data \
-  pymoroost:0.1.0-stable
+  pymoroost:0.1.1-stable
 ```
 
 `docker run` 和 Compose 是两种替代方式，不要让两者同时占用同一端口。示例中的独立卷与 Compose 默认创建的项目卷不是同一个；迁移时务必核对卷名。
@@ -78,11 +78,12 @@ docker compose up -d --build --wait
 python3 tools/release.py --fnpack /path/to/fnpack
 ```
 
-脚本先用临时目录验证 Compose、重建容器后的存档，再输出 `dist/stable/pymoroost-0.1.0-amd64.fpk` 及 SHA-256。另提供手动触发的 GitHub Actions 工作流，产物放在该次运行的 Artifacts。当前脚本生成**未签名的本地安装包**，不是飞牛应用中心上架包。
+脚本先用临时目录验证 Compose、重建容器后的存档，再输出 `dist/stable/pymoroost-0.1.1-amd64.fpk` 及 SHA-256。另提供手动触发的 GitHub Actions 工作流，产物放在该次运行的 Artifacts。当前脚本生成**未签名的本地安装包**，不是飞牛应用中心上架包。
 
 ## 网络与常见问题
 
 - **优先在局域网使用。** 飞牛远程访问建议用飞牛 Connect。不要将 HTTP 端口直接暴露到公网。若配置外网访问，使用有 HTTPS 的反向代理、保留原始 Host，并限制外部直连后端；免密访问意味着任何可连接者均能读写应用数据。
+- **忘记密码时**，登录页有恢复说明：在 NAS 的游戏库根目录（`GAMES_DIR` 或飞牛安装时选择的文件夹）创建无扩展名的普通文件 `unlock`，然后通过局域网重新访问。应用会清除旧密码并关闭外网访问。手动删除 `unlock` 后才能重新启用外网访问、设置新密码。请只给受信任的用户授予游戏库根目录的写权限。
 - **游戏库为空？** 检查挂载的是游戏的上一级目录，每款游戏下有 `gameconfig.txt`。检查 `docker compose logs`、文件权限及端口冲突，不建议用 `chmod 777`。
 - **清除浏览器数据会丢档吗？** 已确认写回的进度在 NAS 上。浏览器本地的最近游玩记录和资源缓存可以丢失；未手动保存的剧情不等于已确认存档。
 - **如何换字体、封面？** 在「设置 → 资源与字体」上传、选择字体；在游戏详情「外观」调整封面和主题色。请只上传自己有权使用的内容。
@@ -104,7 +105,7 @@ docker build -f Dockerfile.engine --output type=local,dest=build/runtime .
 tar -czf vendor/web-runtime.tar.gz -C build/runtime cpymo.js cpymo.wasm
 ```
 
-镜像提供 `/source.tar.gz`，包含本版本应用、引擎适配、上游源码和构建说明。版本为 **0.1.0**，应用图标由项目维护者提供。
+镜像提供 `/source.tar.gz`，包含本版本应用、引擎适配、上游源码和构建说明。当前版本可在「设置 → 关于」查看，应用图标由项目维护者提供。
 
 ## 许可证与致谢
 

@@ -47,6 +47,52 @@ class API(unittest.TestCase):
         m=json.loads(self.req(self.base+'manifest')[1]); self.assertEqual(m['saves'], [])
         self.assertEqual([a['path'] for a in m['assets']], ['gameconfig.txt'])
 
+    def test_about_reports_read_only_package_version(self):
+        manifest = dict(line.split('=', 1) for line in server.MANIFEST.read_text('utf8').splitlines())
+        status, body, _ = self.req('/api/about')
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {'version': manifest['version']})
+        self.assertEqual(self.req('/api/about', 'PUT')[0], 405)
+
+    def test_unlock_resets_password_and_blocks_external_access_until_removed(self):
+        def update(**policy):
+            return self.req('/api/access', 'PUT', json.dumps(policy), {'X-Pymoroost': 'settings'})[0]
+
+        def login(password):
+            return self.req('/api/login', 'POST', f'password={password}')
+
+        self.assertEqual(update(enabled=True, password='old-pass'), 200)
+        login_page = self.req('/')
+        self.assertEqual(login_page[0], 401)
+        self.assertIn('忘记密码？'.encode(), login_page[1])
+        self.assertEqual(self.req('/api/about')[0], 401)
+        old_cookie = login('old-pass')[2]['Set-Cookie'].split(';')[0]
+        self.assertEqual(self.req('/api/about', headers={'Cookie': old_cookie})[0], 200)
+
+        marker = self.game.parent / 'unlock'
+        marker.mkdir()
+        (self.game / 'unlock').touch()
+        self.assertEqual(self.req('/')[0], 401)  # Not a file at the library root.
+        marker.rmdir()
+        marker.touch()
+        self.assertEqual(self.req('/', headers={'Host': 'public.example'})[0], 403)
+        self.assertEqual(self.req('/')[0], 200)
+        self.assertEqual(login('old-pass')[0], 303)  # A stale login form can still proceed over LAN.
+        status = json.loads(self.req('/api/access')[1])
+        self.assertEqual(status, {'enabled': False, 'protected': False, 'recovery': True})
+        self.assertEqual(json.loads((server.DATA / 'access.json').read_text('utf8')), {'enabled': False})
+        self.assertEqual(update(enabled=True, password='new-pass'), 409)
+        self.assertEqual(update(enabled=True, confirmNoPassword=True), 409)
+        self.assertTrue(marker.is_file())
+
+        marker.unlink()
+        self.assertEqual(json.loads(self.req('/api/access')[1]),
+                         {'enabled': False, 'protected': False, 'recovery': False})
+        self.assertEqual(update(enabled=True, password='new-pass'), 200)
+        self.assertEqual(self.req('/', headers={'Cookie': old_cookie})[0], 401)
+        self.assertEqual(login('old-pass')[0], 401)
+        self.assertIn('Set-Cookie', login('new-pass')[2])
+
     def test_persist_isolated_slots(self):
         for n, content in [('save-01.csav',b'slot 1'),('save-02.csav',b'slot 2'),('global.csav',b'CG'),('config.csav',b'cfg')]:
             self.assertEqual(self.req(self.base+'saves/'+n,'PUT',content,{'X-Pymoroost':'save'})[0],200)

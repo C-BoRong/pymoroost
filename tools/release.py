@@ -13,8 +13,9 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.1.0'
-IMAGE = 'pymoroost:0.1.0-stable'
+VERSION = next(line.removeprefix('version=') for line in (ROOT / 'fnos/manifest').read_text('utf8').splitlines()
+               if line.startswith('version='))
+IMAGE = f'pymoroost:{VERSION}-stable'
 
 def run(args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
@@ -31,6 +32,7 @@ def release(fnpack, port):
             with urllib.request.urlopen(url + path, timeout=10) as r: return r.read()
         try:
             run(compose + ['up','--build','-d','--wait'],env=env)
+            assert json.loads(get('/api/about')) == {'version': VERSION}
             gid = json.loads(get('/api/games'))[0]['id']; base = '/api/games/' + gid
             assert get('/runtime/cpymo.wasm')[:4] == b'\x00asm'
             assert get(base+'/font')[:4] in (b'ttcf',b'\x00\x01\x00\x00',b'OTTO')
