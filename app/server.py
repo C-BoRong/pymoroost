@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
@@ -19,6 +20,9 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit, parse_qs
 
 WEB = Path(__file__).resolve().parent / 'web'
+MANIFEST = WEB.parents[1] / 'fnos' / 'manifest'
+VERSION = next(line.removeprefix('version=') for line in MANIFEST.read_text('utf8').splitlines()
+               if line.startswith('version='))
 GAMES = Path(os.environ.get('GAMES', '/games')).resolve()
 DATA = Path(os.environ.get('DATA', '/data')).resolve()
 FONT = os.environ.get('FONT', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc')
@@ -75,9 +79,24 @@ def local_address(value):
 
 LAN_NETS=tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8','192.168.0.0/16','172.16.0.0/12','169.254.0.0/16','fc00::/7','fe80::/10'))
 AUTH_SESSIONS={}; AUTH_LOCK=threading.Lock()
+ACCESS_LOCK = threading.Lock()
 def remote_config():
     try: return json.loads((DATA/'access.json').read_text('utf8'))
     except FileNotFoundError: return {'enabled':False}
+
+def access_state():
+    """Read under ACCESS_LOCK, persisting recovery before allowing LAN access."""
+    cfg = remote_config()
+    try:
+        recovery = stat.S_ISREG((GAMES / 'unlock').lstat().st_mode)
+    except FileNotFoundError:
+        recovery = False
+    if recovery and (cfg['enabled'] or cfg.get('hash')):
+        cfg = {'enabled': False}
+        atomic(DATA / 'access.json', json.dumps(cfg).encode())
+        with AUTH_LOCK:
+            AUTH_SESSIONS.clear()
+    return cfg, recovery
 
 def session_ok(handler,cfg):
     token=next((v[6:] for v in handler.headers.get('Cookie','').split('; ') if v.startswith('roost=')),'')
@@ -275,9 +294,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self):
         path = unquote(urlsplit(self.path).path)
-        cfg=remote_config(); host=urlsplit('//'+self.headers.get('Host','')).hostname or ''
+        host=urlsplit('//'+self.headers.get('Host','')).hostname or ''
         local=local_address(self.client_address[0]) and (local_address(host) or host=='localhost' or host.endswith(('.local','.lan')) or ('.' not in host and ':' not in host))
         if path=='/health' and ipaddress.ip_address(self.client_address[0]).is_loopback and self.command=='GET': return self.json({'ok':GAMES.is_dir()},200 if GAMES.is_dir() else 503)
+        with ACCESS_LOCK:
+            cfg, recovery = access_state()
         if not cfg['enabled'] and not local: return self.json({'error':'外网访问未启用'},403)
         if cfg['enabled'] and cfg.get('hash') and not session_ok(self,cfg):
             if path=='/api/login' and self.command=='POST':
@@ -293,24 +314,34 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith('/api/') and path!='/api/login':return self.json({'error':'需要登录'},401)
             body=(WEB/'login.html').read_text('utf8').replace('<!--error-->','密码不正确，请重试。' if path=='/api/login' else '').encode()
             self.send_response(401);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
+        if path == '/api/login' and self.command == 'POST' and not cfg.get('hash'):
+            self.send_response(303); self.send_header('Location', '/'); self.end_headers(); return
         if self.command=='POST': return self.json({'error':'unsupported'},405)
         if path=='/api/access':
-            if self.command=='GET': return self.json({'enabled':cfg['enabled'],'protected':bool(cfg.get('hash'))})
+            if self.command=='GET': return self.json({'enabled':cfg['enabled'],'protected':bool(cfg.get('hash')),'recovery':recovery})
             if not local: return self.json({'error':'请从局域网管理访问设置'},403)
             obj=json.loads(self.upload_body(2048)); enabled=obj.get('enabled');pw=obj.get('password','')
             if type(enabled) is not bool or not isinstance(pw,str): raise ValueError('参数无效')
-            if enabled:
-                if len(pw)>128: raise ValueError('密码最多 128 个字符')
-                if not pw and cfg.get('hash') and obj.get('keepPassword') is True: return self.json({'enabled':True,'protected':True})
-                salt=secrets.token_bytes(16); cfg={'enabled':True,'salt':salt.hex(),'hash':hashlib.scrypt(pw.encode(),salt=salt,n=16384,r=8,p=1).hex()}
-                if not pw:
-                    if obj.get('confirmNoPassword') is not True: raise ValueError('请确认免密访问')
-                    cfg={'enabled':True}
-            else: cfg={'enabled':False}
-            atomic(DATA/'access.json',json.dumps(cfg).encode());return self.json({'enabled':enabled})
+            with ACCESS_LOCK:
+                cfg, recovery = access_state()
+                if recovery and enabled: return self.json({'error':'请先手动删除游戏库根目录中的 unlock 文件'},409)
+                if enabled:
+                    if len(pw)>128: raise ValueError('密码最多 128 个字符')
+                    if not pw and cfg.get('hash') and obj.get('keepPassword') is True: return self.json({'enabled':True,'protected':True})
+                    if pw:
+                        salt=secrets.token_bytes(16); cfg={'enabled':True,'salt':salt.hex(),'hash':hashlib.scrypt(pw.encode(),salt=salt,n=16384,r=8,p=1).hex()}
+                    else:
+                        if obj.get('confirmNoPassword') is not True: raise ValueError('请确认免密访问')
+                        cfg={'enabled':True}
+                else: cfg={'enabled':False}
+                atomic(DATA/'access.json',json.dumps(cfg).encode())
+            return self.json({'enabled':enabled})
         if self.command == 'GET' and path in ('/','/index.html') and 'game' in parse_qs(urlsplit(self.path).query): return self.file(WEB / 'play.html')
         if self.command == 'GET' and path == '/health':
             return self.json({'ok': GAMES.is_dir()}, 200 if GAMES.is_dir() else 503)
+        if path == '/api/about':
+            if self.command == 'GET': return self.json({'version': VERSION})
+            return self.json({'error': 'unsupported'}, 405)
         if not path.startswith('/api/') and self.command == 'GET':
             return self.file(child(WEB, path[1:] or 'index.html'))
         if path in ('/api/settings','/api/settings/font'): return self.settings(path)

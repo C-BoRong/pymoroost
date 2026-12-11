@@ -46,7 +46,7 @@ else
   fi
   result=$(docker volume create --driver local --label "$owner=data" "${opts[@]}" "$datavol" 2>&1) || fail_docker '创建持久数据卷失败' "$result"
 fi
-tag=pymoroost:0.1.0-stable
+tag=pymoroost:0.1.1-stable
 if docker image inspect "$tag" >/dev/null 2>&1; then exit 0; fi
 load_app_tar() { tar -xOzf "$1" image.tar.gz | docker load; }
 loaded=no

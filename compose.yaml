@@ -4,7 +4,7 @@ services:
       context: .
       args:
         APK_MIRROR: ${APK_MIRROR:-https://dl-cdn.alpinelinux.org/alpine/v3.22}
-    image: pymoroost:0.1.0-stable
+    image: pymoroost:0.1.1-stable
     ports:
       - "${BIND_IP:-0.0.0.0}:${PORT:-8765}:8765"
     volumes:
